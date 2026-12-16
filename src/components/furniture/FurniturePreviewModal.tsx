@@ -8,7 +8,7 @@ import { FurnitureModel3D } from '@/engine/three/FurnitureModel3D';
 import { SafeWebGLCanvas, StudioLighting } from '@/components/three/StudioSceneUtils';
 import { ArqoraWordmark } from '@/components/brand/ArqoraLogo';
 import { formatDimension } from '@/engine/geometry/units';
-import { Badge, Button, Modal } from '@/components/ui/Primitives';
+import { Button, Modal } from '@/components/ui/Primitives';
 import { ComponentMaterialCustomizer } from '@/components/furniture/ComponentMaterialCustomizer';
 import type {
   FurnitureCatalogEntry,
@@ -212,9 +212,9 @@ export function FurniturePreviewModal({
               <ArqoraWordmark inline />
               <span>Studio Collection</span>
             </span>
-            <Badge tone={item.resizable ? 'sage' : 'neutral'}>
-              {item.resizable ? 'Resizable in Editor' : 'Fixed Dimensions'}
-            </Badge>
+            <span className="text-xs font-medium text-[var(--ink-muted)]">
+              {item.resizable ? 'Resizable in editor' : 'Fixed dimensions'}
+            </span>
           </div>
         </div>
 
