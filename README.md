@@ -1,4 +1,4 @@
-# ArqoRa
+# Arqora
 
 **Interactive 2D & 3D Room Planning, Furniture Customisation, and Interior Visualisation Studio.**
 
