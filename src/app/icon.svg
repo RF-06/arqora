@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#232924"/>
+  <path d="M12 52V12H48V45H55V52H12ZM19 45H41V19H19V45Z" fill="#FAF8F2" fill-rule="evenodd" clip-rule="evenodd"/>
+  <polygon points="19,19 32.5,23 32.5,41.5 19,45" fill="#E06936"/>
+  <polygon points="19,45 23.5,42 37,42 41,45" fill="#8EA687"/>
+</svg>

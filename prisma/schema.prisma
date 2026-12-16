@@ -1,0 +1,328 @@
+// ArqoRa Relational Data Model (SQLite local / PostgreSQL production-compatible)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                         String            @id @default(cuid())
+  email                      String            @unique
+  passwordHash               String
+  displayName                String
+  avatarUrl                  String?
+  emailVerifiedAt            DateTime?
+  loginCount                 Int               @default(0)
+  onboardingCompletedAt      DateTime?
+  savedColorsJson            String            @default("[]")
+  unitPreference             String            @default("cm") // "cm" | "m" | "ft"
+  themePreference            String            @default("light") // "light" | "dark"
+  clearanceGuidelinesEnabled Boolean           @default(true)
+  minWalkwayCm               Int               @default(75)
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
+
+  sessions        Session[]
+  authTokens      AuthToken[]
+  emailPrefs      EmailPreference?
+  projects        Project[]
+  customFurniture CustomFurniture[]
+  notifications   Notification[]
+  emailLogs       EmailLog[]
+  invitationsSent ProjectInvitation[] @relation("InvitationsSent")
+}
+
+model EmailPreference {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  projectShareEmails    Boolean  @default(true)
+  projectActivityEmails Boolean  @default(true)
+  securityAlerts        Boolean  @default(true)
+  productUpdates        Boolean  @default(false)
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String    // "EMAIL_VERIFICATION" | "PASSWORD_RESET"
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+model Project {
+  id               String   @id @default(cuid())
+  ownerId          String
+  name             String
+  description      String   @default("")
+  roomType         String   @default("living_room")
+  status           String   @default("ACTIVE") // "ACTIVE" | "ARCHIVED"
+  version          Int      @default(1)
+  unit             String   @default("cm")
+  thumbnailDataUrl String?
+  editorPrefsJson  String   @default("{}")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  owner           User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  room            Room?
+  placedFurniture PlacedFurniture[]
+  variations      ProjectVariation[]
+  shares          ProjectShare[]
+  invitations     ProjectInvitation[]
+
+  @@index([ownerId, status])
+  @@index([updatedAt])
+}
+
+model ProjectVariation {
+  id                    String   @id @default(cuid())
+  projectId             String
+  name                  String
+  notes                 String   @default("")
+  roomSnapshotJson      String
+  furnitureSnapshotJson String
+  createdAt             DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+model Room {
+  id              String   @id @default(cuid())
+  projectId       String   @unique
+  shape           String   @default("RECTANGLE") // "RECTANGLE" | "L_SHAPE"
+  widthCm         Float    @default(520)
+  depthCm         Float    @default(420)
+  ceilingHeightCm Float    @default(280)
+  wallThicknessCm Float    @default(16)
+  cutoutWidthCm   Float    @default(0)
+  cutoutDepthCm   Float    @default(0)
+  cutoutCorner    String   @default("TOP_RIGHT") // "TOP_RIGHT" | "TOP_LEFT" | "BOTTOM_RIGHT" | "BOTTOM_LEFT"
+  floorMaterial   String   @default("natural_oak")
+  floorColor      String   @default("#C7A782")
+  wallColor       String   @default("#F4EFE6")
+  trimColor       String   @default("#EAE3D7")
+  ceilingColor    String   @default("#FAF8F2")
+  accentWallsJson String   @default("{}") // JSON map of WallSide -> hex colour
+  updatedAt       DateTime @updatedAt
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  openings Opening[]
+}
+
+model Opening {
+  id             String  @id @default(cuid())
+  roomId         String
+  kind           String  // "DOOR" | "WINDOW"
+  wall           String  // "NORTH" | "SOUTH" | "EAST" | "WEST"
+  offsetCm       Float   // Distance along wall from start corner
+  widthCm        Float
+  heightCm       Float
+  sillHeightCm   Float   @default(0)
+  swingDirection String  @default("INWARD_LEFT")
+  label          String  @default("")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+model FurnitureCategory {
+  id          String                 @id
+  name        String
+  slug        String                 @unique
+  description String                 @default("")
+  sortOrder   Int                    @default(0)
+  items       FurnitureCatalogItem[]
+}
+
+model FurnitureCatalogItem {
+  id                      String   @id
+  categoryId              String
+  name                    String
+  slug                    String   @unique
+  description             String
+  modelKey                String
+  assetType               String   @default("PROCEDURAL_ARCHITECTURAL")
+  assetUrl                String?
+  license                 String   @default("CC0 / ArqoRa Architectural Original")
+  attribution             String   @default("ArqoRa Spatial Library")
+  layer                   String   @default("SOLID")
+  defaultWidthCm          Float
+  defaultDepthCm          Float
+  defaultHeightCm         Float
+  minWidthCm              Float
+  maxWidthCm              Float
+  minDepthCm              Float
+  maxDepthCm              Float
+  resizable               Boolean  @default(false)
+  frontClearanceCm        Float    @default(0)
+  clearanceNote           String   @default("")
+  defaultMaterialsJson    String
+  customizationSchemaJson String
+  tagsJson                String   @default("[]")
+  createdAt               DateTime @default(now())
+
+  category        FurnitureCategory @relation(fields: [categoryId], references: [id])
+  placedInstances PlacedFurniture[]
+
+  @@index([categoryId])
+}
+
+model CustomFurniture {
+  id                   String   @id @default(cuid())
+  ownerId              String
+  name                 String
+  categoryId           String   @default("storage")
+  description          String   @default("")
+  widthCm              Float    @default(120)
+  depthCm              Float    @default(55)
+  heightCm             Float    @default(180)
+  layer                String   @default("SOLID")
+  partsJson            String   // JSON array of CustomPartSpec
+  defaultMaterialsJson String   @default("{}")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, updatedAt])
+}
+
+model PlacedFurniture {
+  id                String   @id @default(cuid())
+  projectId         String
+  catalogItemId     String?
+  customFurnitureId String?
+  customPartsJson   String?  // Snapshot of CustomPartSpec[] so placed custom furniture always renders faithfully
+  modelKey          String
+  fallbackName      String
+  layer             String   @default("SOLID")
+  xCm               Float
+  yCm               Float
+  elevationCm       Float    @default(0)
+  rotationDeg       Float    @default(0)
+  widthCm           Float
+  depthCm           Float
+  heightCm          Float
+  locked            Boolean  @default(false)
+  materialsJson     String   @default("{}")
+  notes             String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project     Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  catalogItem FurnitureCatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+}
+
+model ProjectShare {
+  id          String    @id @default(cuid())
+  projectId   String
+  token       String    @unique
+  permission  String    @default("VIEW")
+  label       String    @default("Share link")
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  accessCount Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invitations ProjectInvitation[]
+
+  @@index([projectId])
+}
+
+model ProjectInvitation {
+  id             String    @id @default(cuid())
+  projectId      String
+  shareId        String
+  invitedById    String
+  recipientEmail String
+  message        String    @default("")
+  status         String    @default("PENDING")
+  sentAt         DateTime  @default(now())
+  acceptedAt     DateTime?
+
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  share     ProjectShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  invitedBy User         @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([projectId, recipientEmail])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  title     String
+  body      String
+  actionUrl String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model EmailLog {
+  id                String   @id @default(cuid())
+  userId            String?
+  recipientEmail    String
+  template          String
+  subject           String
+  provider          String
+  status            String
+  providerMessageId String?
+  errorMessage      String?
+  htmlPreview       String?
+  textPreview       String?
+  createdAt         DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([recipientEmail])
+  @@index([createdAt])
+}
+
+model ContactSubmission {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  topic     String
+  message   String
+  ipAddress String?
+  status    String   @default("RECEIVED")
+  createdAt DateTime @default(now())
+}
