@@ -36,6 +36,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid email address or password.' }, { status: 401 });
     }
 
+    if (!user.emailVerifiedAt) {
+      return NextResponse.json(
+        {
+          error:
+            'Email verification is required before signing in. Please check your inbox and click the verification link we sent you.',
+          requiresVerification: true,
+          email: user.email,
+        },
+        { status: 403 }
+      );
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id: user.id },
       data: {

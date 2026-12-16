@@ -29,15 +29,37 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
+  const ip = getClientIp(request);
+  const body = await request.json().catch(() => null);
+  const requestedEmail =
+    typeof body?.email === 'string' ? body.email.trim().toLowerCase() : null;
+
+  const currentUser = await getCurrentUser();
+  let user: { id: string; email: string; displayName: string; emailVerifiedAt: Date | null } | null =
+    currentUser;
+  if (!user && requestedEmail) {
+    const rate = checkRateLimit(`resend-verify:${requestedEmail}:${ip}`, 5, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Please wait ${rate.retryAfterSec} seconds before requesting another email.` },
+        { status: 429 }
+      );
+    }
+    const found = await prisma.user.findUnique({ where: { email: requestedEmail } });
+    if (!found || found.emailVerifiedAt) {
+      // Avoid account enumeration
+      return NextResponse.json({ sent: true });
+    }
+    user = found;
+  }
+
   if (!user) {
-    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    return NextResponse.json({ error: 'Please provide an email address.' }, { status: 400 });
   }
   if (user.emailVerifiedAt) {
     return NextResponse.json({ message: 'Email is already verified.' });
   }
 
-  const ip = getClientIp(request);
   const rate = checkRateLimit(`resend-verify:${user.id}:${ip}`, 5, 15 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(

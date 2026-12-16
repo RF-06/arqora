@@ -61,11 +61,8 @@ function VerifyEmailInner() {
         </h1>
         <p className="text-sm text-[var(--ink-secondary)]">{message}</p>
         <div className="pt-2 flex justify-center gap-3">
-          <Link href="/dashboard">
-            <Button>Go to Dashboard</Button>
-          </Link>
           <Link href="/login">
-            <Button variant="secondary">Sign In</Button>
+            <Button>Sign In to Your Studio</Button>
           </Link>
         </div>
       </div>

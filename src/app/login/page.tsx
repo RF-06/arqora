@@ -14,11 +14,40 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail || resending) return;
+    setResending(true);
+    try {
+      const res = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: unverifiedEmail }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast({
+          title: 'Verification email sent',
+          description: `Check ${unverifiedEmail} for your verification link.`,
+          variant: 'success',
+        });
+      } else {
+        setError(data.error || 'Could not resend verification email.');
+      }
+    } catch {
+      setError('Network error while resending verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setUnverifiedEmail(null);
     setLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -29,6 +58,9 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Unable to sign in.');
+        if (data.requiresVerification) {
+          setUnverifiedEmail(data.email || email);
+        }
         setLoading(false);
         return;
       }
@@ -86,9 +118,20 @@ export default function LoginPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[var(--state-error)]/40 bg-[var(--state-error-bg)] px-4 py-3 text-sm text-[var(--state-error)]"
+              className="rounded-xl border border-[var(--state-error)]/40 bg-[var(--state-error-bg)] px-4 py-3 text-sm text-[var(--state-error)] space-y-2"
             >
-              {error}
+              <p>{error}</p>
+              {unverifiedEmail && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  loading={resending}
+                  onClick={handleResendVerification}
+                >
+                  Resend Verification Email
+                </Button>
+              )}
             </div>
           )}
 

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { hashPassword } from '@/lib/crypto';
-import { createAuthToken, createSession } from '@/lib/auth';
+import { createAuthToken } from '@/lib/auth';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { registerSchema } from '@/lib/validation';
 import { getAppBaseUrl, sendTransactionalEmail } from '@/services/email/mailer';
-import { buildVerificationEmail, buildWelcomeEmail } from '@/services/email/templates';
+import { buildVerificationEmail } from '@/services/email/templates';
 
 export async function POST(request: Request) {
   try {
@@ -61,11 +61,6 @@ export async function POST(request: Request) {
       },
     });
 
-    await createSession(user.id, {
-      userAgent: request.headers.get('user-agent'),
-      ipAddress: ip,
-    });
-
     const { rawToken } = await createAuthToken(user.id, 'EMAIL_VERIFICATION', 24 * 60);
     const baseUrl = getAppBaseUrl(request);
     const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
@@ -81,18 +76,9 @@ export async function POST(request: Request) {
       }),
     });
 
-    await sendTransactionalEmail({
-      to: user.email,
-      userId: user.id,
-      template: 'welcome',
-      rendered: buildWelcomeEmail({
-        displayName: user.displayName,
-        dashboardUrl: `${baseUrl}/dashboard`,
-      }),
-    });
-
     return NextResponse.json(
       {
+        requiresVerification: true,
         user: {
           id: user.id,
           email: user.email,

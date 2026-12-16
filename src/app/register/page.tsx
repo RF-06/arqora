@@ -19,6 +19,31 @@ export default function RegisterPage() {
     deliveryMode: string;
     localVerifyUrl?: string;
   } | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+
+  const handleResend = async () => {
+    if (!createdInfo || resending) return;
+    setResending(true);
+    setResendMessage('');
+    try {
+      const res = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: createdInfo.email }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setResendMessage('A fresh verification link has been sent to your inbox.');
+      } else {
+        setResendMessage(data.error || 'Could not resend verification email right now.');
+      }
+    } catch {
+      setResendMessage('Network error while resending verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,38 +107,37 @@ export default function RegisterPage() {
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--state-success-bg)] text-[var(--state-success)]">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
-              <h2 className="text-2xl font-medium text-[var(--ink-primary)]">Account created</h2>
+              <h2 className="text-2xl font-medium text-[var(--ink-primary)]">Verify your email</h2>
               <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
-                We generated a verification link for <strong>{createdInfo.email}</strong>.
-                {createdInfo.deliveryMode === 'local'
-                  ? ' Confirm your email below to complete account verification.'
-                  : ' Please check your inbox and click the verification link within 24 hours.'}
+                We sent a verification link to <strong>{createdInfo.email}</strong>. You must verify
+                your email address before you can sign in to Arqora.
               </p>
 
-              {createdInfo.localVerifyUrl && (
-                <div className="rounded-xl border border-[var(--brand-orange-300)]/60 bg-[var(--brand-orange-50)] p-3.5 text-xs space-y-2">
-                  <p className="font-semibold text-[var(--brand-orange-strong)] flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5" /> Quick Email Verification
-                  </p>
-                  <Link
-                    href={createdInfo.localVerifyUrl.replace(/^https?:\/\/[^/]+/, '')}
-                    className="block break-all font-mono-measure text-[var(--ink-primary)] underline"
-                  >
-                    Click here to verify {createdInfo.email}
-                  </Link>
-                </div>
+              {resendMessage && (
+                <p className="text-xs font-medium text-[var(--brand-deep-sage)]">{resendMessage}</p>
               )}
 
-              <Button
-                className="w-full"
-                size="lg"
-                onClick={() => {
-                  router.push('/dashboard');
-                  router.refresh();
-                }}
-              >
-                Continue to Studio Dashboard <ArrowRight className="h-4 w-4" />
-              </Button>
+              <div className="flex flex-col gap-2.5 pt-1">
+                <Button
+                  className="w-full"
+                  size="lg"
+                  onClick={() => {
+                    router.push('/login');
+                  }}
+                >
+                  Go to Sign In <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full"
+                  size="md"
+                  loading={resending}
+                  onClick={handleResend}
+                >
+                  <Mail className="h-4 w-4" /> Resend Verification Email
+                </Button>
+              </div>
             </div>
           ) : (
             <>
