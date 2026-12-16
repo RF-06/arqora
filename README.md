@@ -9,7 +9,7 @@
 
 ## Overview
 
-**ArqoRa** helps homeowners, students, and interior designers plan real rooms with accurate measurements before buying or rearranging furniture. Enter your room dimensions, place true-to-scale furniture from a 62-piece catalogue, customise individual furniture parts and finishes, build custom pieces from scratch, validate spatial fit automatically, and share view-only room designs by email.
+**Arqora** helps homeowners, students, and interior designers plan real rooms with accurate measurements before buying or rearranging furniture. Enter your room dimensions, place true-to-scale furniture from a 62-piece catalogue, customise individual furniture parts and finishes, build custom pieces from scratch, validate spatial fit automatically, and share view-only room designs by email.
 
 ---
 
