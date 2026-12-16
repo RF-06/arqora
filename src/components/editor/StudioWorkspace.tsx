@@ -464,7 +464,7 @@ export function StudioWorkspace({
           type="button"
           onClick={() => setMobilePanel('canvas')}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-            mobilePanel === 'canvas' ? 'bg-[var(--ink-primary)] text-[var(--ink-inverse)]' : 'text-[var(--ink-secondary)]'
+            mobilePanel === 'canvas' ? 'bg-[var(--brand-deep-sage)] text-[#FAF8F2]' : 'text-[var(--ink-secondary)]'
           }`}
         >
           <LayoutGrid className="h-3.5 w-3.5" /> Room
@@ -475,7 +475,7 @@ export function StudioWorkspace({
             onClick={() => setMobilePanel('catalogue')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
               mobilePanel === 'catalogue'
-                ? 'bg-[var(--ink-primary)] text-[var(--ink-inverse)]'
+                ? 'bg-[var(--brand-deep-sage)] text-[#FAF8F2]'
                 : 'text-[var(--ink-secondary)]'
             }`}
           >
@@ -487,7 +487,7 @@ export function StudioWorkspace({
           onClick={() => setMobilePanel('inspector')}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
             mobilePanel === 'inspector'
-              ? 'bg-[var(--ink-primary)] text-[var(--ink-inverse)]'
+              ? 'bg-[var(--brand-deep-sage)] text-[#FAF8F2]'
               : 'text-[var(--ink-secondary)]'
           }`}
         >

@@ -102,7 +102,7 @@ export function FurniturePreviewModal({
                 className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/92 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
               >
                 <RotateCw className={`h-3.5 w-3.5 ${autoRotate ? 'text-[var(--brand-deep-sage)]' : ''}`} />
-                {autoRotate ? 'Spinning' : 'Paused'}
+                {autoRotate ? 'Orbiting' : 'Paused'}
               </button>
             )}
 

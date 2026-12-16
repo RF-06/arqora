@@ -250,7 +250,7 @@ export default function NewProjectPage() {
                       onClick={() => setUnit(u)}
                       className={`rounded-lg px-2.5 py-1 text-xs font-mono-measure font-medium ${
                         unit === u
-                          ? 'bg-[var(--ink-primary)] text-[var(--ink-inverse)]'
+                          ? 'bg-[var(--brand-deep-sage)] text-[#FAF8F2]'
                           : 'text-[var(--ink-secondary)]'
                       }`}
                     >

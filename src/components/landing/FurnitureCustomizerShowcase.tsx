@@ -191,7 +191,7 @@ export function FurnitureCustomizerShowcase() {
           className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/92 backdrop-blur px-2.5 py-1.5 text-[11px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
         >
           <RotateCw className={`h-3 w-3 ${autoRotate ? 'text-[var(--brand-deep-sage)]' : ''}`} />
-          {autoRotate ? 'Spinning' : 'Paused'}
+          {autoRotate ? 'Orbiting' : 'Paused'}
         </button>
 
         {/* Piece Switcher */}
