@@ -336,11 +336,68 @@ function InteractiveFurniture3D({
 
   // Sync imperative Three.js group when store props update outside an active drag
   const activeGestureRef = useRef<'none' | 'move' | 'rotate'>('none');
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     if (activeGestureRef.current !== 'none' || !groupRef.current) return;
     groupRef.current.position.set(pos[0], pos[1], pos[2]);
     groupRef.current.rotation.set(0, rotY, 0);
   }, [pos[0], pos[1], pos[2], rotY]);
+
+  const lockOrbitForPointer = useCallback(
+    (pointerId: number, pointerType: string) => {
+      // Flush OrbitControls' internal pointer list BEFORE disabling it so touch never gets stuck
+      try {
+        gl.domElement.dispatchEvent(
+          new PointerEvent('pointercancel', {
+            pointerId,
+            pointerType,
+            bubbles: false,
+          })
+        );
+      } catch {
+        // Fallback if PointerEvent constructor is restricted
+      }
+      if (controlsRef.current) {
+        controlsRef.current.enabled = false;
+      }
+      try {
+        gl.domElement.setPointerCapture(pointerId);
+      } catch {
+        // Ignore if capture is unavailable
+      }
+      try {
+        window.getSelection?.()?.removeAllRanges?.();
+      } catch {
+        // Ignore
+      }
+    },
+    [gl, controlsRef]
+  );
+
+  const unlockOrbitForPointer = useCallback(
+    (pointerId: number) => {
+      try {
+        if (gl.domElement.hasPointerCapture(pointerId)) {
+          gl.domElement.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      if (controlsRef.current) {
+        controlsRef.current.enabled = true;
+        controlsRef.current.update();
+      }
+    },
+    [gl, controlsRef]
+  );
 
   const projectClientToPlane = useCallback(
     (clientX: number, clientY: number, planeY: number): THREE.Vector3 | null => {
@@ -360,33 +417,53 @@ function InteractiveFurniture3D({
 
   const startMoveDrag = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
-    onSelect();
-    if (readOnly || item.locked || e.button !== 0) return;
+    // Only respond to primary pointer (ignore right-click and secondary pinch fingers)
+    if (e.button !== 0 || (e.nativeEvent.isPrimary === false)) return;
+    if (activeGestureRef.current !== 'none') return;
 
+    e.nativeEvent.stopImmediatePropagation?.();
+    e.nativeEvent.preventDefault?.();
+
+    onSelect();
+    if (readOnly || item.locked) return;
+
+    const activePointerId = e.pointerId;
+    const isTouch = e.pointerType === 'touch';
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
     const elevationM = item.elevationCm / 100;
-    const startHit = projectClientToPlane(e.clientX, e.clientY, elevationM);
+    const startHit = projectClientToPlane(startClientX, startClientY, elevationM);
     if (!startHit || !groupRef.current) return;
 
-    // Synchronously lock OrbitControls BEFORE it can intercept this gesture
-    if (controlsRef.current) controlsRef.current.enabled = false;
+    lockOrbitForPointer(activePointerId, e.pointerType || 'touch');
     activeGestureRef.current = 'move';
     gl.domElement.style.cursor = 'grabbing';
-
-    const store = useEditorStore.getState();
-    store.pushHistory();
 
     const offsetX = groupRef.current.position.x - startHit.x;
     const offsetZ = groupRef.current.position.z - startHit.z;
     let latestXCm = item.xCm;
     let latestYCm = item.yCm;
     let hasMoved = false;
+    let historyPushed = false;
 
     const halfW = item.widthCm / 2;
     const halfD = item.depthCm / 2;
 
     const onWindowMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== activePointerId) return;
+      ev.preventDefault();
+
+      if (!hasMoved && isTouch && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) < 6) {
+        return;
+      }
+
       const hit = projectClientToPlane(ev.clientX, ev.clientY, elevationM);
       if (!hit || !groupRef.current) return;
+
+      if (!historyPushed) {
+        useEditorStore.getState().pushHistory();
+        historyPushed = true;
+      }
 
       const rawPlan = world3DToPlan2D(hit.x + offsetX, hit.z + offsetZ, room);
       const prefs = useEditorStore.getState().editorPrefs;
@@ -419,30 +496,51 @@ function InteractiveFurniture3D({
       onLiveReadout(`X ${Math.round(nextX)} cm · Y ${Math.round(nextY)} cm${useSnap ? ' (Snap)' : ' (Free)'}`);
     };
 
-    const finishDrag = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onWindowMove);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
+      window.removeEventListener('pointerup', onWindowEnd);
+      window.removeEventListener('pointercancel', onWindowEnd);
+      window.removeEventListener('blur', onBlur);
       activeGestureRef.current = 'none';
+      activeCleanupRef.current = null;
       gl.domElement.style.cursor = 'auto';
-      if (controlsRef.current) controlsRef.current.enabled = true;
+      unlockOrbitForPointer(activePointerId);
       onLiveReadout(null);
+    };
 
+    const commitAndCleanup = () => {
+      cleanup();
       if (hasMoved) {
         useEditorStore.getState().updateItem(item.id, { xCm: latestXCm, yCm: latestYCm }, false);
       }
     };
 
-    window.addEventListener('pointermove', onWindowMove);
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
+    const onWindowEnd = (ev: PointerEvent) => {
+      if (ev.pointerId !== activePointerId) return;
+      commitAndCleanup();
+    };
+
+    const onBlur = () => {
+      commitAndCleanup();
+    };
+
+    activeCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onWindowMove, { passive: false });
+    window.addEventListener('pointerup', onWindowEnd);
+    window.addEventListener('pointercancel', onWindowEnd);
+    window.addEventListener('blur', onBlur);
   };
 
   const startRotateDrag = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
-    if (readOnly || item.locked || e.button !== 0 || !groupRef.current) return;
+    if (readOnly || item.locked || e.button !== 0 || e.nativeEvent.isPrimary === false || !groupRef.current) return;
+    if (activeGestureRef.current !== 'none') return;
 
-    if (controlsRef.current) controlsRef.current.enabled = false;
+    e.nativeEvent.stopImmediatePropagation?.();
+    e.nativeEvent.preventDefault?.();
+
+    const activePointerId = e.pointerId;
+    lockOrbitForPointer(activePointerId, e.pointerType || 'touch');
     activeGestureRef.current = 'rotate';
     gl.domElement.style.cursor = 'grabbing';
 
@@ -455,6 +553,9 @@ function InteractiveFurniture3D({
     let latestDeg = item.rotationDeg;
 
     const onWindowMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== activePointerId) return;
+      ev.preventDefault();
+
       const hit = projectClientToPlane(ev.clientX, ev.clientY, elevationM);
       if (!hit || !groupRef.current) return;
 
@@ -473,20 +574,37 @@ function InteractiveFurniture3D({
       onLiveReadout(`Rotate ${Math.round(deg)}°`);
     };
 
-    const finishRotate = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onWindowMove);
-      window.removeEventListener('pointerup', finishRotate);
-      window.removeEventListener('pointercancel', finishRotate);
+      window.removeEventListener('pointerup', onWindowEnd);
+      window.removeEventListener('pointercancel', onWindowEnd);
+      window.removeEventListener('blur', onBlur);
       activeGestureRef.current = 'none';
+      activeCleanupRef.current = null;
       gl.domElement.style.cursor = 'auto';
-      if (controlsRef.current) controlsRef.current.enabled = true;
+      unlockOrbitForPointer(activePointerId);
       onLiveReadout(null);
+    };
+
+    const commitAndCleanup = () => {
+      cleanup();
       useEditorStore.getState().updateItem(item.id, { rotationDeg: latestDeg }, false);
     };
 
-    window.addEventListener('pointermove', onWindowMove);
-    window.addEventListener('pointerup', finishRotate);
-    window.addEventListener('pointercancel', finishRotate);
+    const onWindowEnd = (ev: PointerEvent) => {
+      if (ev.pointerId !== activePointerId) return;
+      commitAndCleanup();
+    };
+
+    const onBlur = () => {
+      commitAndCleanup();
+    };
+
+    activeCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onWindowMove, { passive: false });
+    window.addEventListener('pointerup', onWindowEnd);
+    window.addEventListener('pointercancel', onWindowEnd);
+    window.addEventListener('blur', onBlur);
   };
 
   const gizmoRadius = Math.hypot(item.widthCm / 100, item.depthCm / 100) / 2 + 0.14;
@@ -534,23 +652,28 @@ function InteractiveFurniture3D({
             <boxGeometry args={[0.018, 0.008, gizmoRadius * 0.7]} />
             <meshBasicMaterial color="#CC6B3D" />
           </mesh>
-          {/* Draggable Rotation Knob */}
-          <mesh
-            position={[0, 0.02, gizmoRadius]}
-            onPointerDown={startRotateDrag}
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              gl.domElement.style.cursor = 'ew-resize';
-            }}
-            onPointerOut={() => {
-              if (activeGestureRef.current === 'none') {
-                gl.domElement.style.cursor = 'auto';
-              }
-            }}
-          >
-            <cylinderGeometry args={[0.075, 0.075, 0.032, 24]} />
-            <meshStandardMaterial color="#CC6B3D" roughness={0.35} metalness={0.15} />
-          </mesh>
+          {/* Draggable Rotation Knob (with generous touch hit area for mobile & iPad) */}
+          <group position={[0, 0.02, gizmoRadius]}>
+            <mesh
+              onPointerDown={startRotateDrag}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                gl.domElement.style.cursor = 'ew-resize';
+              }}
+              onPointerOut={() => {
+                if (activeGestureRef.current === 'none') {
+                  gl.domElement.style.cursor = 'auto';
+                }
+              }}
+            >
+              <cylinderGeometry args={[0.14, 0.14, 0.08, 16]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+            <mesh>
+              <cylinderGeometry args={[0.075, 0.075, 0.032, 24]} />
+              <meshStandardMaterial color="#CC6B3D" roughness={0.35} metalness={0.15} />
+            </mesh>
+          </group>
         </group>
       )}
     </group>
@@ -578,7 +701,7 @@ function CameraRig({
     const dist = Math.max(4.6, span * 1.15);
 
     if (preset === 'top') {
-      camera.position.set(0, dist * 1.45, 0.01);
+      camera.position.set(0, dist * 1.45, 0.35);
     } else if (preset === 'front') {
       camera.position.set(0, 1.85, dist * 1.1);
     } else if (preset === 'side') {
@@ -601,9 +724,14 @@ function CameraRig({
       makeDefault
       enableDamping
       dampingFactor={0.08}
+      minPolarAngle={0.08}
       maxPolarAngle={Math.PI / 2 - 0.04}
       minDistance={1.5}
       maxDistance={22}
+      touches={{
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      }}
     />
   );
 }
@@ -771,7 +899,10 @@ export function Canvas3D({
   }
 
   return (
-    <div className="relative h-full w-full bg-[#ECE6DA] touch-none">
+    <div
+      className="relative h-full w-full bg-[#ECE6DA] touch-none select-none [-webkit-touch-callout:none] [-webkit-user-select:none]"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <Canvas
         shadows
         dpr={[1, 1.5]}
@@ -786,6 +917,14 @@ export function Canvas3D({
         camera={{ position: [4.5, 3.8, 5.2], fov: 42 }}
         onPointerMissed={() => selectItem(null)}
         onCreated={({ gl }) => {
+          gl.domElement.style.touchAction = 'none';
+          gl.domElement.style.userSelect = 'none';
+          const touchStyle = gl.domElement.style as CSSStyleDeclaration & {
+            webkitUserSelect?: string;
+            webkitTouchCallout?: string;
+          };
+          touchStyle.webkitUserSelect = 'none';
+          touchStyle.webkitTouchCallout = 'none';
           onCanvasReady?.(gl.domElement);
           gl.domElement.addEventListener('webglcontextlost', (e) => {
             e.preventDefault();

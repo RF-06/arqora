@@ -123,7 +123,7 @@ export function StudioWorkspace({
   const viewMode = store.editorPrefs.viewMode;
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--bg-canvas)] select-none [-webkit-touch-callout:none] [-webkit-user-select:none]">
       {/* Studio Top Bar */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:px-4">
         <div className="flex items-center gap-2 min-w-0">
